@@ -103,6 +103,10 @@ pub struct Scene {
     head: Vec<bool>,
     head_in: Vec<bool>,
     text_key: String,
+    /// Строка даты (середина промежутка под часами).
+    pub date_row: usize,
+    /// Погода и дата построены фигурами (иначе — простым текстом в overlay).
+    label_shaped: [bool; 2],
     rng: Rng,
 }
 
@@ -163,6 +167,8 @@ impl Scene {
             head: vec![false; n],
             head_in: vec![false; n],
             text_key: String::new(),
+            date_row: rows,
+            label_shaped: [false; 2],
             rng: Rng::new(seed),
         };
         for i in 0..n {
@@ -207,9 +213,11 @@ impl Scene {
         self.region_at(x, y) != OUT
     }
 
-    /// Пересчёт геометрии цифр, если строка времени изменилась.
-    pub fn set_text(&mut self, text: &str, colon_visible: bool) {
-        let key = format!("{text}{colon_visible}");
+    /// Пересчёт геометрии цифр и надписей, если строка времени или надписи изменились.
+    /// labels — (строка погоды, дата) для текстового режима: надписи строятся так же,
+    /// как цифры (лицо, кромка, объём, свечение — из символов дождя), шрифтом надписей.
+    pub fn set_text(&mut self, text: &str, colon_visible: bool, labels: Option<(&str, &str)>) {
+        let key = format!("{text}{colon_visible}\u{1}{}\u{1}{}", labels.map_or("", |l| l.0), labels.map_or("", |l| l.1));
         if key == self.text_key {
             return;
         }
@@ -227,77 +235,62 @@ impl Scene {
         self.layout = Some((text.to_string(), colon_visible, s, ox, oy));
 
         // точное SDF лицевой поверхности в центрах клеток (в px)
-        let n = cols * rows;
-        let mut face = vec![0f32; n];
+        let mut face = vec![0f32; cols * rows];
         for y in 0..rows {
             for x in 0..cols {
                 let (px, py) = (x as f32 + 0.5, (y as f32 + 0.5) * a);
                 face[y * cols + x] = t.sdf((px - ox) / s, (py - oy) / s) * s;
             }
         }
-        // билинейная выборка SDF со смещением (для слоёв объёма)
-        let sample = |fx: f32, fy: f32| -> f32 {
-            let (x0, y0) = (fx.floor(), fy.floor());
-            let (tx, ty) = (fx - x0, fy - y0);
-            let get = |x: f32, y: f32| {
-                if x < 0.0 || y < 0.0 || x >= cols as f32 || y >= rows as f32 {
-                    1e3
-                } else {
-                    face[y as usize * cols + x as usize]
-                }
-            };
-            let top = get(x0, y0) * (1.0 - tx) + get(x0 + 1.0, y0) * tx;
-            let bot = get(x0, y0 + 1.0) * (1.0 - tx) + get(x0 + 1.0, y0 + 1.0) * tx;
-            top * (1.0 - ty) + bot * ty
-        };
-        let steps = (self.depth * 2.0) as usize;
-        let stroke_px = t.stroke() * s;
+        let mut layers = vec![Layer::new(face, cols, rows, a, (vx, vy), self.depth, t.stroke() * s, self.glow)];
         self.clock_bottom = 0;
         (self.clock_top, self.clock_left, self.clock_right) = (rows, cols, 0);
-        for y in 0..rows {
-            for x in 0..cols {
-                let i = y * cols + x;
-                let d = face[i];
-                let mut union = d;
-                let mut side_k = 0.0;
-                if d >= 0.0 {
-                    for k in 1..=steps {
-                        let kk = k as f32 * 0.5;
-                        let dk = sample(x as f32 - vx * kk, y as f32 - vy * kk / a);
-                        if dk < union {
-                            union = dk;
-                        }
-                        if dk < 0.0 && side_k == 0.0 {
-                            side_k = kk;
-                        }
-                    }
-                }
-                self.region[i] = if d < 0.0 {
-                    FACE
-                } else if union < 0.0 {
-                    SIDE
-                } else {
-                    OUT
-                };
-                self.shade[i] = if d < 0.0 {
-                    ((-d / stroke_px).clamp(0.0, 1.0) * 255.0) as u8
-                } else if union < 0.0 {
-                    (side_k / self.depth.max(0.5) * 255.0).min(255.0) as u8
-                } else {
-                    0
-                };
-                self.glow_lvl[i] = if union >= 0.0 && union < self.glow {
-                    ((1.0 - union / self.glow).powi(2) * 140.0 * self.c.digits.glow_strength) as u8
-                } else {
-                    0
-                };
-                if union < 0.0 {
-                    self.clock_bottom = self.clock_bottom.max(y);
-                    self.clock_top = self.clock_top.min(y);
-                    self.clock_left = self.clock_left.min(x);
-                    self.clock_right = self.clock_right.max(x);
+        for (i, &(u, _)) in layers[0].vol.iter().enumerate() {
+            if u < 0.0 {
+                let (x, y) = (i % cols, i / cols);
+                self.clock_bottom = self.clock_bottom.max(y);
+                self.clock_top = self.clock_top.min(y);
+                self.clock_left = self.clock_left.min(x);
+                self.clock_right = self.clock_right.max(x);
+            }
+        }
+        self.date_row = (self.clock_bottom + rows).div_ceil(2);
+        self.label_shaped = [false; 2];
+        if let Some((weather, date)) = labels
+            && self.clock_top < self.clock_bottom
+        {
+            // масштаб: доля масштаба цифр, но заглавная — не выше промежутка / LABEL_FIT
+            let above = self.clock_top as f32 * a;
+            let below = (rows - self.clock_bottom - 1) as f32 * a;
+            let cx = (self.clock_left + self.clock_right + 1) as f32 / 2.0;
+            let fit = |gap: f32| gap / (1.3 * LABEL_FIT);
+            let items = [(weather, (s * LABEL_K).min(fit(above)), above / 2.0), (date, (s * LABEL_K * 1.25).min(fit(below)), rows as f32 * a - below / 2.0)];
+            for (n, (text, max_s, cy)) in items.into_iter().enumerate() {
+                if let Some(l) = self.label(text, max_s, cx, cy, s) {
+                    layers.push(l);
+                    self.label_shaped[n] = true;
                 }
             }
+        }
+        for i in 0..cols * rows {
+            // лицо любого слоя важнее объёма, объём — пустоты
+            let (mut region, mut shade, mut glow) = (OUT, 0u8, 0u8);
+            for l in &layers {
+                let (d, (u, side_k)) = (l.face[i], l.vol[i]);
+                if d < 0.0 {
+                    region = FACE;
+                    shade = ((-d / l.stroke).clamp(0.0, 1.0) * 255.0) as u8;
+                } else if u < 0.0 && region == OUT {
+                    region = SIDE;
+                    shade = (side_k / l.depth.max(0.5) * 255.0).min(255.0) as u8;
+                }
+                if u >= 0.0 && u < l.glow {
+                    glow = glow.max(((1.0 - u / l.glow).powi(2) * 140.0 * self.c.digits.glow_strength) as u8);
+                }
+            }
+            self.region[i] = region;
+            self.shade[i] = shade;
+            self.glow_lvl[i] = if region == OUT { glow } else { 0 };
         }
         // кромка — клетки лица, у которых сосед не лицо
         let mut rim = Vec::new();
@@ -332,6 +325,51 @@ impl Scene {
         let mut inner = std::mem::take(&mut self.inner);
         inner.retain(|d| matches!(self.region_at(d.x, d.y), FACE | RIM));
         self.inner = inner;
+    }
+
+    /// Слой надписи шрифтом надписей (shape.rs): середина заглавных — в (cx, cy) px,
+    /// масштаб — не больше max_s px на единицу глифа и не шире часов (clock.size). Объём и свечение —
+    /// в пропорции к цифрам (масштаб s_clock). Мелко или знака нет в шрифте — None.
+    fn label(&self, text: &str, max_s: f32, cx: f32, cy: f32, s_clock: f32) -> Option<Layer> {
+        let (cols, rows, a) = (self.cols, self.rows, self.aspect);
+        let style = self.c.digits.style;
+        let width = Text::label(text, 0.0, style)?.width;
+        if width <= 0.0 {
+            return None;
+        }
+        let s = max_s.min((self.c.clock.size * cols as f32).min(cols as f32 - 4.0) / width);
+        if s * 1.3 < LABEL_MIN {
+            return None;
+        }
+        // штрих — как у цифр, но не тоньше строки: иначе горизонтали проваливаются между строками
+        let stroke = (LABEL_STROKE * self.c.clock.thickness).max(a * 0.55 / s);
+        let t = Text::label(text, stroke, style)?;
+        let k = s / s_clock;
+        let (vx, vy) = self.c.digits.depth_direction.vector();
+        let (vx, vy) = (vx * 0.8, vy * 0.8);
+        let depth = self.depth * k;
+        let glow = if self.glow > 0.0 { (self.glow * k * 2.0).clamp(1.0, self.glow) } else { 0.0 };
+        // середина заглавных (0.15..1.45) — в (cx, cy), с поправкой на объём, как у цифр
+        let ox = cx - (t.width * s + depth * vx) / 2.0;
+        let oy = cy - 0.8 * s - depth * vy / 2.0;
+        // считаем только рядом с надписью (с надстрочными знаками, хвостами, объёмом, ореолом)
+        let m = depth * 0.8 + glow + stroke * s + 2.0;
+        let (x0, x1) = (ox - m, ox + t.width * s + m);
+        let (y0, y1) = (oy - 0.4 * s - m, oy + 1.9 * s + m);
+        let mut face = vec![1e3f32; cols * rows];
+        for y in 0..rows {
+            let py = (y as f32 + 0.5) * a;
+            if py < y0 || py > y1 {
+                continue;
+            }
+            for x in 0..cols {
+                let px = x as f32 + 0.5;
+                if px >= x0 && px <= x1 {
+                    face[y * cols + x] = t.sdf((px - ox) / s, (py - oy) / s) * s;
+                }
+            }
+        }
+        Some(Layer::new(face, cols, rows, a, (vx, vy), depth, stroke * s, glow))
     }
 
     /// Один шаг внешней струи с учётом режима обтекания.
@@ -602,9 +640,9 @@ impl Scene {
         }
     }
 
-    /// Текстовый режим: погода над часами, дата под ними — по центру часов,
-    /// посередине между часами и краем экрана. Возвращает строку даты.
-    pub fn overlay(&self, out: &mut [Cell], weather: Option<&[String; 3]>, date: &str) -> usize {
+    /// Текстовый режим: надписи, которые не построены фигурами (мало места или нет
+    /// шрифта), — простым текстом на своих местах. Возвращает строку даты.
+    pub fn overlay(&self, out: &mut [Cell], weather: &str, date: &str) -> usize {
         let (cols, rows) = (self.cols, self.rows);
         let mut put = |x: usize, y: usize, text: &str, fg: u8| {
             // пробел по краям — отступ от дождя
@@ -616,16 +654,75 @@ impl Scene {
         };
         let (l, r) = (self.clock_left, self.clock_right.max(self.clock_left));
         let center = |len: usize| (l + r).div_ceil(2).saturating_sub(len / 2);
-        if let Some(w) = weather
-            && self.clock_top >= 2
-        {
-            let line = crate::info::weather_line(w);
-            put(center(line.chars().count()), self.clock_top / 2, &line, 210);
+        if !weather.is_empty() && !self.label_shaped[0] && self.clock_top >= 2 {
+            put(center(weather.chars().count()), self.clock_top / 2, weather, 210);
         }
-        let y = (self.clock_bottom + rows).div_ceil(2);
-        if y < rows {
+        let y = self.date_row;
+        if y < rows && !self.label_shaped[1] {
             put(center(date.chars().count()), y, date, 255);
         }
         y
     }
 }
+
+/// Слой фигуры: поле расстояний лица (px, < 0 — внутри) и объём — для каждой клетки
+/// (объединение со сдвинутыми копиями, глубина первого попадания), как у цифр.
+struct Layer {
+    face: Vec<f32>,
+    vol: Vec<(f32, f32)>,
+    stroke: f32,
+    depth: f32,
+    glow: f32,
+}
+
+impl Layer {
+    #[allow(clippy::too_many_arguments)]
+    fn new(face: Vec<f32>, cols: usize, rows: usize, a: f32, (vx, vy): (f32, f32), depth: f32, stroke: f32, glow: f32) -> Layer {
+        // билинейная выборка SDF со смещением (для слоёв объёма)
+        let sample = |fx: f32, fy: f32| -> f32 {
+            let (x0, y0) = (fx.floor(), fy.floor());
+            let (tx, ty) = (fx - x0, fy - y0);
+            let get = |x: f32, y: f32| {
+                if x < 0.0 || y < 0.0 || x >= cols as f32 || y >= rows as f32 {
+                    1e3
+                } else {
+                    face[y as usize * cols + x as usize]
+                }
+            };
+            let top = get(x0, y0) * (1.0 - tx) + get(x0 + 1.0, y0) * tx;
+            let bot = get(x0, y0 + 1.0) * (1.0 - tx) + get(x0 + 1.0, y0 + 1.0) * tx;
+            top * (1.0 - ty) + bot * ty
+        };
+        let steps = (depth * 2.0).round() as usize;
+        let mut vol = vec![(0f32, 0f32); cols * rows];
+        for y in 0..rows {
+            for x in 0..cols {
+                let i = y * cols + x;
+                let mut union = face[i];
+                let mut side_k = 0.0;
+                if union >= 0.0 {
+                    for k in 1..=steps {
+                        let kk = k as f32 * 0.5;
+                        let dk = sample(x as f32 - vx * kk, y as f32 - vy * kk / a);
+                        if dk < union {
+                            union = dk;
+                        }
+                        if dk < 0.0 && side_k == 0.0 {
+                            side_k = kk;
+                        }
+                    }
+                }
+                vol[i] = (union, side_k);
+            }
+        }
+        Layer { face, vol, stroke, depth, glow }
+    }
+}
+
+/// Надписи текстового режима: масштаб — доля масштаба цифр (дата — в 1.25 раза
+/// крупнее), заглавная — не выше промежутка / LABEL_FIT; ниже LABEL_MIN px — простой текст.
+const LABEL_K: f32 = 0.35;
+const LABEL_FIT: f32 = 1.6;
+const LABEL_MIN: f32 = 8.0;
+/// Полуширина штриха букв, единиц глифа (у цифр — 0.12).
+const LABEL_STROKE: f32 = 0.1;

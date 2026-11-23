@@ -56,8 +56,8 @@ pub fn date_text(lang: Language) -> String {
     }
 }
 
-/// Строка погоды для вывода: «место   температура   погода».
-pub fn weather_line(w: &[String; 3]) -> String {
+/// Строка погоды для вывода: «место   температура   погода» (w — все три части или хвост без места).
+pub fn weather_line(w: &[String]) -> String {
     w.iter().filter(|s| !s.is_empty()).cloned().collect::<Vec<_>>().join("   ")
 }
 
@@ -233,6 +233,20 @@ mod tests {
             let (wd, dmy) = d.split_once(" - ").unwrap();
             assert!(WEEKDAYS[idx(lang)].contains(&wd));
             assert_eq!(dmy.len(), 10);
+        }
+    }
+
+    #[test]
+    fn labels_have_glyphs() {
+        // дни недели и описания погоды всех языков пишутся шрифтом надписей текстового режима
+        for lang in [Language::Ru, Language::En, Language::De, Language::Fr] {
+            for d in WEEKDAYS[idx(lang)] {
+                assert!(crate::shape::Text::label(d, 0.1, crate::config::DigitStyle::Round).is_some(), "{d}");
+            }
+            for code in 0..100 {
+                let t = sky(code, lang);
+                assert!(crate::shape::Text::label(t, 0.1, crate::config::DigitStyle::Round).is_some(), "{t}");
+            }
         }
     }
 }

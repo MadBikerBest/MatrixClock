@@ -616,7 +616,7 @@ impl Gfx {
                 let rows = (rain_h / ch).ceil() as usize;
                 let mut scene = Scene::new(&lc, cols, rows, false, seed ^ ((mi * 8 + n) as u64 * 0x9E37_79B9));
                 if !near && !inner {
-                    scene.set_text("", false);
+                    scene.set_text("", false, None);
                 }
                 self.layers.push(Layer { scene, mon: mi, x0: m.x as f32, y0: m.y as f32, cw, ch, inten, near, inner });
             }
@@ -863,7 +863,7 @@ impl Gfx {
         let mut changed = false;
         for l in self.layers.iter_mut().filter(|l| l.near || l.inner) {
             let before = l.scene.layout.clone();
-            l.scene.set_text(text, colon);
+            l.scene.set_text(text, colon, None);
             changed |= l.near && before != l.scene.layout;
         }
         // поле пароля встаёт на место даты

@@ -335,13 +335,15 @@ fn run_text(cfg: &Config, user: String, mode: Option<Mode>) -> Result<(), String
             term.set_tint(tint);
         }
         let (text, colon) = clock_text(&cfg);
-        scene.set_text(&text, colon);
-        scene.update(dt);
-        scene.compose(&mut cells);
         let w = weather.lock().ok().and_then(|w| w.clone());
         // поле пароля встаёт на место даты
         let date = if lock.view(0, &mask).is_some() { String::new() } else { info::date_text(lang) };
-        let date_row = scene.overlay(&mut cells, w.as_ref(), &date);
+        // в консоли — без места: длинная строка выходит мелкой и не читается
+        let line = w.as_ref().map(|w| info::weather_line(&w[1..])).unwrap_or_default();
+        scene.set_text(&text, colon, Some((&line, &date)));
+        scene.update(dt);
+        scene.compose(&mut cells);
+        let date_row = scene.overlay(&mut cells, &line, &date);
         lock.draw(&mut cells, scene.cols, scene.rows, date_row.saturating_sub(3), lite, &mask);
         term.draw(&cells, scene.cols).map_err(|e| e.to_string())?;
     }

@@ -29,7 +29,7 @@ Big glowing glass digits filled with falling katakana rain. Above the clock: loc
 - **Two renderers, one scene.**
   - Graphics mode (X11, OpenGL 3.3): glass digits with bevel, highlights, glowing rim and extruded sides, bloom, depth layers of rain, optional "wet floor" reflection.
   - Text mode: the same scene in character cells — 24-bit colour in X terminals and over SSH, 16 colours on the bare Linux console.
-- **Two digit designs** (`digits.style`): round, or angular — straight strokes with chamfers; with angular digits the date and weather use an angular font (Russo One, built in).
+- **Two digit designs** (`digits.style`): round, or angular — straight strokes with chamfers; with angular digits the date and weather in graphics mode use an angular font (Russo One, built in).
 - **Rain that interacts with the digits:** passes through them, flows around them, splashes and drips off the bottom edges, or is occluded.
 - **Weather and date.** Location, temperature and weather above the clock (Open-Meteo, no API key), the date below it. The location is detected by IP on first run and written to the config.
 - **Screen lock via PAM.** Limited attempts with lockout, colour shift towards red on wrong passwords, password typed in any keyboard layout (XIM).
@@ -43,7 +43,7 @@ Big glowing glass digits filled with falling katakana rain. Above the clock: loc
 
 - Linux x86_64.
 - **Graphics mode:** an X11 session with OpenGL 3.3 and the MIT-SCREEN-SAVER extension (standard in Xorg). Wayland sessions are not supported by the background X11 mode.
-- **Text mode:** any terminal with UTF-8. For the bare console, a font with Cyrillic glyphs is needed if the weather/date are in Russian (e.g. `cyr-sun16`, see [`console.font`](#console)).
+- **Text mode:** any terminal with UTF-8. For the bare console, a font with Cyrillic glyphs is needed if the weather/date are in Russian and printed as plain text (small screen) (e.g. `cyr-sun16`, see [`console.font`](#console)).
 - **Screen lock:** PAM and the service file `/etc/pam.d/matrixclock` (installed by the packages and by `--install-system`).
 - **Weather:** internet access. Without it the weather line is simply not shown.
 
@@ -200,6 +200,7 @@ run-shell 'tmux set -g lock-after-time $(matrixclock --idle-seconds)'
   - The weather line is centred halfway between the top of the screen and the clock.
   - The date is centred halfway between the clock and the bottom of the screen.
   - In graphics mode both are drawn in the same 3D glass style as the digits.
+  - In text mode both are built like the digits, out of rain glyphs (rim, volume, glow) — with a built-in stroke font in capital letters, drawn with the same "pen" as the digits. The weather line here has no location: a long line comes out too small. If the screen is too small, they are printed as plain text.
 - **Location** is the `[weather] location` key of the config.
   - **Empty** (the default): on the first successful request the city is detected by IP through [ipwho.is](https://ipwho.is/) and written into the config file. The rest of the file, comments included, is preserved.
   - **Set**: the name is looked up with the [Open-Meteo geocoder](https://open-meteo.com/en/docs/geocoding-api). You can clarify it with a region or country: `"Paris, Texas"`, `"Vostok Station"`. The displayed name comes from the geocoder, in the display language.
@@ -278,7 +279,7 @@ The full annotated example (comments in Russian): `matrixclock --print-config` o
 
 | Key | Default | Range | Description |
 |---|---|---|---|
-| `style` | `"round"` | `round`, `angular` | Digit design. `round`: arcs and round stroke ends. `angular`: straight strokes, chamfered corners and ends; the date and weather then use the built-in Russo One font. |
+| `style` | `"round"` | `round`, `angular` | Digit design. `round`: arcs and round stroke ends. `angular`: straight strokes, chamfered corners and ends; the date and weather in graphics mode then use the built-in Russo One font. |
 | `depth` | `3` | 0–10 | Extrusion depth of the digits, in characters (0 — flat). |
 | `depth_direction` | `"down-right"` | | Where the side faces go: `down-right`, `down-left`, `up-right`, `up-left`, `down`. |
 | `glow` | `3` | 0–10 | Glow radius around the digits, in characters. |
