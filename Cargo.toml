@@ -1,14 +1,16 @@
 [package]
 name = "matrixclock"
-version = "0.1.0"
+version = "0.1.1"
 edition = "2024"
 authors = ["Суслов П. В. <9114339+MadBikerBest@users.noreply.github.com>"]
 license = "MIT"
-rust-version = "1.88"  # let-цепочки в if (стабильны с 1.88)
+rust-version = "1.95"  # eframe 0.37
 
 [dependencies]
+eframe = { version = "0.37", default-features = false, features = ["glow", "x11", "default_fonts"] }
 fontdue = "0.9"
-glow = "0.18"
+glow = "0.17"
+ksni = { version = "0.3", default-features = false, features = ["async-io", "blocking"] }
 libc = "0.2"
 serde = { version = "1", features = ["derive"] }
 toml = "1"

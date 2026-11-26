@@ -3,8 +3,8 @@ Section: x11
 Priority: optional
 Maintainer: Суслов П. В. <9114339+MadBikerBest@users.noreply.github.com>
 Build-Depends: debhelper-compat (= 13),
-               cargo (>= 1.88),
-               rustc (>= 1.88),
+               cargo (>= 1.95),
+               rustc (>= 1.95),
                pkgconf,
                libpam0g-dev,
                libx11-dev,
@@ -16,7 +16,10 @@ Rules-Requires-Root: no
 
 Package: matrixclock
 Architecture: any
-Depends: ${shlibs:Depends}, ${misc:Depends}
+# окно настроек (eframe/winit) грузит libX11-xcb, libXcursor, libXi, libxkbcommon-x11
+# через dlopen — shlibs их не видит
+Depends: ${shlibs:Depends}, ${misc:Depends},
+         libx11-xcb1, libxcursor1, libxi6, libxkbcommon-x11-0
 Description: Matrix-style 3D clock screensaver and session locker
  Glowing 3D digits filled with falling katakana rain. Under X11 it renders
  with OpenGL (bloom, glass digits, depth layers); in a terminal or on the

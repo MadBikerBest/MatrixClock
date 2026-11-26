@@ -8,8 +8,10 @@
 //!   --install / --uninstall               — автозапуск X для пользователя (XDG autostart);
 //!   --install-system / --uninstall-system — служба консоли, PAM-файл (root).
 
-use crate::config::Config;
+use crate::config::{self, Config};
+use crate::tray::{self, Cmd};
 use crate::{STOP, VT_LOCKSWITCH, VT_UNLOCKSWITCH, pam, xwin};
+use std::sync::mpsc;
 use std::collections::HashMap;
 use std::fs::{self, File, OpenOptions};
 use std::os::fd::AsRawFd;
@@ -87,19 +89,92 @@ fn single_instance() -> Result<File, String> {
     Ok(f)
 }
 
-pub fn run_x(cfg: &Config) -> Result<(), String> {
+/// Файл настроек и время его изменения — чтобы перечитать после правки.
+fn config_stamp(explicit: &Option<PathBuf>) -> Option<(PathBuf, SystemTime)> {
+    let p = config::locate(explicit.clone())?;
+    let t = fs::metadata(&p).and_then(|m| m.modified()).ok()?;
+    Some((p, t))
+}
+
+#[derive(PartialEq)]
+enum Pause {
+    Off,
+    Until(Instant),
+    Forever,
+}
+
+/// Фоновый режим X: `explicit` — путь из --config, `with_tray` — значок в трее.
+pub fn run_x(cfg: &Config, explicit: Option<PathBuf>, with_tray: bool) -> Result<(), String> {
     if std::env::var_os("WAYLAND_DISPLAY").is_some() {
         return Err("--daemon работает только в сеансе X11 (сейчас Wayland)".into());
     }
     let _instance = single_instance()?;
     let idle = xwin::Idle::open()?;
-    let limit = Duration::from_secs(cfg.general.idle_minutes as u64 * 60);
-    let (exe, args) = (exe()?, args_without("--daemon"));
+    let mut cfg = cfg.clone();
+    let mut stamp = config_stamp(&explicit);
+    let exe = exe()?;
+    let args: Vec<String> = args_without("--daemon").into_iter().filter(|a| a != "--no-tray").collect();
+    let (tx, rx) = mpsc::channel();
+    let tray = if with_tray { tray::spawn(tray::Tray::new(tx.clone(), &cfg)) } else { None };
+    let set_paused = |p: Option<String>| {
+        if let Some(h) = &tray {
+            h.update(|t| t.paused = p);
+        }
+    };
     let mut child: Option<std::process::Child> = None;
+    let mut settings: Option<std::process::Child> = None;
+    let mut pause = Pause::Off;
     let mut armed = true; // после разблокировки — false до первого ввода
     let mut retry = Instant::now();
     while !stopped() {
-        std::thread::sleep(Duration::from_secs(1));
+        // команда из трея или секунда ожидания (tx жив — канал не закрывается)
+        let mut start_now = false;
+        match rx.recv_timeout(Duration::from_secs(1)) {
+            Ok(Cmd::Start) => start_now = true,
+            Ok(Cmd::Pause(min)) => {
+                pause = min.map_or(Pause::Forever, |m| Pause::Until(Instant::now() + Duration::from_secs(m as u64 * 60)));
+                set_paused(Some(min.map(tray::time_in).unwrap_or_default()));
+            }
+            Ok(Cmd::Resume) => {
+                pause = Pause::Off;
+                set_paused(None);
+            }
+            Ok(Cmd::Settings) if settings.is_none() => {
+                let mut cmd = Command::new(&exe);
+                cmd.arg("--settings");
+                if let Some(p) = &explicit {
+                    cmd.arg("--config").arg(p);
+                }
+                settings = cmd.spawn().map_err(|e| eprintln!("matrixclock: {}: {e}", exe.display())).ok();
+            }
+            Ok(Cmd::Quit) => break,
+            _ => {}
+        }
+        if let Some(s) = &mut settings
+            && !matches!(s.try_wait(), Ok(None))
+        {
+            settings = None;
+        }
+        if let Pause::Until(t) = pause
+            && Instant::now() >= t
+        {
+            pause = Pause::Off;
+            set_paused(None);
+        }
+        let s = config_stamp(&explicit);
+        if s != stamp {
+            stamp = s;
+            match Config::load(explicit.clone()) {
+                Ok(c) => {
+                    cfg = c;
+                    if let Some(h) = &tray {
+                        h.update(|t| t.apply(&cfg));
+                    }
+                }
+                Err(e) => eprintln!("matrixclock: {e} — остаются прежние настройки"),
+            }
+        }
+        let limit = Duration::from_secs(cfg.general.idle_minutes as u64 * 60);
         if let Some(c) = &mut child {
             match c.try_wait() {
                 Ok(None) => continue,
@@ -116,7 +191,7 @@ pub fn run_x(cfg: &Config) -> Result<(), String> {
         if t < limit {
             armed = true;
         }
-        if armed && t >= limit && Instant::now() >= retry {
+        if start_now || (pause == Pause::Off && armed && t >= limit && Instant::now() >= retry) {
             child = Some(Command::new(&exe).args(&args).spawn().map_err(io_err(&exe))?);
         }
     }

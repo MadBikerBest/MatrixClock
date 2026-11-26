@@ -7,15 +7,15 @@
 %global debug_package %{nil}
 
 Name:           matrixclock
-Version:        0.1.0
+Version:        0.1.1
 Release:        1%{?dist}
 Summary:        Matrix-style 3D clock screensaver and session locker
 # MIT — программа, OFL — встроенные шрифты (Noto Sans JP, Russo One)
 License:        MIT AND OFL-1.1
 Source0:        %{name}-%{version}.tar.gz
 
-BuildRequires:  cargo >= 1.88
-BuildRequires:  rust >= 1.88
+BuildRequires:  cargo >= 1.95
+BuildRequires:  rust >= 1.95
 BuildRequires:  gcc
 BuildRequires:  pkgconf-pkg-config
 BuildRequires:  pam-devel
@@ -23,6 +23,11 @@ BuildRequires:  libX11-devel
 BuildRequires:  libXrandr-devel
 BuildRequires:  libXScrnSaver-devel
 BuildRequires:  libglvnd-devel
+# окно настроек (eframe/winit) грузит их через dlopen — автоматически не находятся
+Requires:       libX11-xcb
+Requires:       libXcursor
+Requires:       libXi
+Requires:       libxkbcommon-x11
 
 %description
 Glowing 3D digits filled with falling katakana rain. Under X11 it renders
@@ -57,5 +62,8 @@ cargo test --frozen
 %{_datadir}/fonts/matrixclock/
 
 %changelog
+* Thu Nov 26 2026 Суслов П. В. <9114339+MadBikerBest@users.noreply.github.com> - 0.1.1-1
+- Окно настроек (--settings) и значок в трее.
+
 * Sun Nov 22 2026 Суслов П. В. <9114339+MadBikerBest@users.noreply.github.com> - 0.1.0-1
 - Первый пакет.

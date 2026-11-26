@@ -6,7 +6,7 @@
 
 # Maintainer: Суслов П. В. <9114339+MadBikerBest@users.noreply.github.com>
 pkgname=matrixclock
-pkgver=0.1.0
+pkgver=0.1.1
 pkgrel=1
 pkgdesc="Matrix-style 3D clock screensaver and session locker (X11 and Linux console)"
 arch=('x86_64')
@@ -19,6 +19,9 @@ depends=(
   'libx11'
   'libxrandr'
   'libxss'
+  'libxcursor'         # окно настроек (eframe/winit) — через dlopen
+  'libxi'
+  'libxkbcommon-x11'
 )
 makedepends=(
   'rust'

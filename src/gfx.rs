@@ -9,7 +9,7 @@ use crate::xwin::Monitor;
 use glow::HasContext;
 use std::collections::HashMap;
 
-const BUILTIN_FONT: &[u8] = include_bytes!("../assets/fonts/MatrixClockGlyphs.otf");
+pub(crate) const BUILTIN_FONT: &[u8] = include_bytes!("../assets/fonts/MatrixClockGlyphs.otf");
 /// Шрифт надписей (погода, дата) к угловатым цифрам — подмножество Russo One.
 const ANGULAR_TEXT_FONT: &[u8] = include_bytes!("../assets/fonts/MatrixClockText.ttf");
 const TILE: usize = 64;

@@ -5,8 +5,10 @@ mod info;
 mod lock;
 mod pam;
 mod scene;
+mod settings;
 mod shape;
 mod term;
+mod tray;
 mod tty;
 mod xwin;
 
@@ -29,11 +31,14 @@ matrixclock — консольный скринсейвер-часы в стил
   --no-lock         не спрашивать пароль, выход по любой клавише
   --print-config    вывести пример конфига со всеми параметрами
   --idle-seconds    вывести время простоя из конфига в секундах (для tmux)
+  --settings        окно настроек (X11)
   -h, --help        эта справка
 
 Фоновые режимы (запуск после general.idle_minutes без ввода):
   --daemon          в сеансе X11: следит за простоем, запускает скринсейвер.
                     Остальные ключи (--config, --no-lock, --monitor) передаются ему.
+                    Значок в трее: запуск сейчас, пауза, настройки, выход.
+  --no-tray         фоновый режим X без значка в трее
   --console-daemon  служба для текстовых консолей (root, ставится --install-system)
 
 Регистрация без пакетов (путь к программе — тот, откуда она запущена):
@@ -122,6 +127,7 @@ fn clock_text(cfg: &Config) -> (String, bool) {
 #[derive(PartialEq)]
 enum Action {
     Run,
+    Settings,
     Daemon,
     ConsoleDaemon,
     Install,
@@ -136,12 +142,13 @@ struct Args {
     config: Option<std::path::PathBuf>,
     mode: Option<Mode>,
     no_lock: bool,
+    no_tray: bool,
     text: bool,
     monitor: Option<usize>,
 }
 
 fn parse_args() -> Result<Option<Args>, String> {
-    let mut a = Args { action: Action::Run, user: None, config: None, mode: None, no_lock: false, text: false, monitor: None };
+    let mut a = Args { action: Action::Run, user: None, config: None, mode: None, no_lock: false, no_tray: false, text: false, monitor: None };
     let mut it = std::env::args().skip(1);
     while let Some(arg) = it.next() {
         match arg.as_str() {
@@ -149,6 +156,8 @@ fn parse_args() -> Result<Option<Args>, String> {
             "--full" => a.mode = Some(Mode::Full),
             "--lite" => a.mode = Some(Mode::Lite),
             "--no-lock" => a.no_lock = true,
+            "--no-tray" => a.no_tray = true,
+            "--settings" => a.action = Action::Settings,
             "--daemon" => a.action = Action::Daemon,
             "--console-daemon" => a.action = Action::ConsoleDaemon,
             "--install" => a.action = Action::Install,
@@ -178,7 +187,10 @@ fn parse_args() -> Result<Option<Args>, String> {
 
 fn run() -> Result<(), String> {
     let Some(args) = parse_args()? else { return Ok(()) };
-    let mut cfg = Config::load(args.config)?;
+    let mut cfg = Config::load(args.config.clone())?;
+    if args.action == Action::Settings {
+        return settings::run(cfg);
+    }
     if args.no_lock {
         cfg.lock.enabled = false;
     }
@@ -211,7 +223,7 @@ fn run() -> Result<(), String> {
         libc::signal(libc::SIGHUP, on_signal as *const () as libc::sighandler_t);
     }
     match args.action {
-        Action::Daemon => return daemon::run_x(&cfg),
+        Action::Daemon => return daemon::run_x(&cfg, args.config, !args.no_tray),
         Action::ConsoleDaemon => return daemon::run_console(&cfg),
         _ => {}
     }

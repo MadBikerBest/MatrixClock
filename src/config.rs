@@ -1,9 +1,9 @@
-use serde::Deserialize;
-use std::path::PathBuf;
+use serde::{Deserialize, Serialize};
+use std::path::{Path, PathBuf};
 
 pub const EXAMPLE: &str = include_str!("../config.example.toml");
 
-#[derive(Deserialize, Debug, Clone, Copy, PartialEq)]
+#[derive(Deserialize, Serialize, Debug, Clone, Copy, PartialEq)]
 #[serde(rename_all = "lowercase")]
 pub enum Mode {
     Auto,
@@ -11,7 +11,7 @@ pub enum Mode {
     Lite,
 }
 
-#[derive(Deserialize, Debug, Clone, Copy, PartialEq)]
+#[derive(Deserialize, Serialize, Debug, Clone, Copy, PartialEq)]
 #[serde(rename_all = "lowercase")]
 pub enum Language {
     Auto,
@@ -22,7 +22,7 @@ pub enum Language {
 }
 
 /// Рисунок цифр часов.
-#[derive(Deserialize, Debug, Clone, Copy, PartialEq)]
+#[derive(Deserialize, Serialize, Debug, Clone, Copy, PartialEq)]
 #[serde(rename_all = "lowercase")]
 pub enum DigitStyle {
     /// Округлые: дуги и круглые концы штрихов.
@@ -31,7 +31,7 @@ pub enum DigitStyle {
     Angular,
 }
 
-#[derive(Deserialize, Debug, Clone, Copy, PartialEq)]
+#[derive(Deserialize, Serialize, Debug, Clone, Copy, PartialEq)]
 #[serde(rename_all = "lowercase")]
 pub enum Flow {
     Through,
@@ -40,7 +40,7 @@ pub enum Flow {
     Occlude,
 }
 
-#[derive(Deserialize, Debug, Clone, Copy, PartialEq)]
+#[derive(Deserialize, Serialize, Debug, Clone, Copy, PartialEq)]
 #[serde(rename_all = "kebab-case")]
 pub enum Direction {
     DownRight,
@@ -63,7 +63,7 @@ impl Direction {
     }
 }
 
-#[derive(Deserialize, Debug, Clone, PartialEq, Default)]
+#[derive(Deserialize, Serialize, Debug, Clone, PartialEq, Default)]
 #[serde(default, deny_unknown_fields)]
 pub struct Config {
     pub general: General,
@@ -80,13 +80,13 @@ pub struct Config {
     pub path: Option<PathBuf>,
 }
 
-#[derive(Deserialize, Debug, Clone, PartialEq, Default)]
+#[derive(Deserialize, Serialize, Debug, Clone, PartialEq, Default)]
 #[serde(default, deny_unknown_fields)]
 pub struct Weather {
     pub location: String,
 }
 
-#[derive(Deserialize, Debug, Clone, PartialEq)]
+#[derive(Deserialize, Serialize, Debug, Clone, PartialEq)]
 #[serde(default, deny_unknown_fields)]
 pub struct General {
     pub idle_minutes: u32,
@@ -94,7 +94,7 @@ pub struct General {
     pub language: Language,
 }
 
-#[derive(Deserialize, Debug, Clone, PartialEq)]
+#[derive(Deserialize, Serialize, Debug, Clone, PartialEq)]
 #[serde(default, deny_unknown_fields)]
 pub struct Clock {
     pub hours: u8,
@@ -108,7 +108,7 @@ pub struct Clock {
     pub spacing: f32,
 }
 
-#[derive(Deserialize, Debug, Clone, PartialEq)]
+#[derive(Deserialize, Serialize, Debug, Clone, PartialEq)]
 #[serde(default, deny_unknown_fields)]
 pub struct Rain {
     pub density: f32,
@@ -121,7 +121,7 @@ pub struct Rain {
     pub charset: String,
 }
 
-#[derive(Deserialize, Debug, Clone, PartialEq)]
+#[derive(Deserialize, Serialize, Debug, Clone, PartialEq)]
 #[serde(default, deny_unknown_fields)]
 pub struct Digits {
     pub style: DigitStyle,
@@ -136,7 +136,7 @@ pub struct Digits {
     pub drip_rate: f32,
 }
 
-#[derive(Deserialize, Debug, Clone, PartialEq)]
+#[derive(Deserialize, Serialize, Debug, Clone, PartialEq)]
 #[serde(default, deny_unknown_fields)]
 pub struct Colors {
     pub color: String,
@@ -145,7 +145,7 @@ pub struct Colors {
     pub background: String,
 }
 
-#[derive(Deserialize, Debug, Clone, PartialEq)]
+#[derive(Deserialize, Serialize, Debug, Clone, PartialEq)]
 #[serde(default, deny_unknown_fields)]
 pub struct Console {
     pub fps: u32,
@@ -159,7 +159,7 @@ impl Default for Console {
     }
 }
 
-#[derive(Deserialize, Debug, Clone, PartialEq)]
+#[derive(Deserialize, Serialize, Debug, Clone, PartialEq)]
 #[serde(default, deny_unknown_fields)]
 pub struct Graphics {
     pub fps: u32,
@@ -195,7 +195,7 @@ impl Default for Graphics {
     }
 }
 
-#[derive(Deserialize, Debug, Clone, PartialEq)]
+#[derive(Deserialize, Serialize, Debug, Clone, PartialEq)]
 #[serde(default, deny_unknown_fields)]
 pub struct Lock {
     pub enabled: bool,
@@ -292,7 +292,7 @@ pub fn parse_color(s: &str) -> Result<Rgb, String> {
 }
 
 impl Config {
-    fn validate(&self) -> Result<(), String> {
+    pub fn validate(&self) -> Result<(), String> {
         let c = &self.colors;
         for s in [&c.color, &c.alarm_color, &c.head_color, &c.background] {
             parse_color(s)?;
@@ -347,14 +347,7 @@ impl Config {
     /// Загрузка: явный путь, иначе ~/.config, иначе /etc, иначе значения по умолчанию
     /// (и тогда пользовательский файл создаётся из примера — см. create_user).
     pub fn load(explicit: Option<PathBuf>) -> Result<Config, String> {
-        let path = explicit.or_else(|| {
-            let user = user_path();
-            [user.clone(), Some(PathBuf::from("/etc/matrixclock/config.toml"))]
-                .into_iter()
-                .flatten()
-                .find(|p| p.exists())
-                .or_else(|| user.and_then(create_user))
-        });
+        let path = locate(explicit).or_else(|| user_path().and_then(create_user));
         let cfg: Config = match path {
             Some(p) => {
                 let text = std::fs::read_to_string(&p).map_err(|e| format!("{}: {e}", p.display()))?;
@@ -369,17 +362,90 @@ impl Config {
     }
 }
 
-/// Записать weather.location в файл настроек, сохранив комментарии и порядок (toml_edit).
-pub fn save_location(path: &std::path::Path, location: &str) -> Result<(), String> {
-    let err = |e: &dyn std::fmt::Display| format!("{}: {e}", path.display());
-    let text = std::fs::read_to_string(path).map_err(|e| err(&e))?;
-    let mut doc: toml_edit::DocumentMut = text.parse().map_err(|e| err(&e))?;
-    let mut v = toml_edit::Value::from(location);
-    if let Some(old) = doc.get("weather").and_then(|w| w.get("location")).and_then(|i| i.as_value()) {
-        *v.decor_mut() = old.decor().clone(); // комментарий в конце строки остаётся
+const ETC_PATH: &str = "/etc/matrixclock/config.toml";
+
+/// Файл настроек: явный путь, иначе первый существующий из ~/.config, /etc.
+pub fn locate(explicit: Option<PathBuf>) -> Option<PathBuf> {
+    explicit.or_else(|| [user_path(), Some(PathBuf::from(ETC_PATH))].into_iter().flatten().find(|p| p.exists()))
+}
+
+/// Записать weather.location в файл настроек (см. edit).
+pub fn save_location(path: &Path, location: &str) -> Result<(), String> {
+    edit(Some(path), |doc| set(doc, "weather", "location", location.into())).map(drop)
+}
+
+/// Записать изменённые настройки: только ключи, в которых `new` отличается от `old`
+/// (как был загружен), — остальное в файле остаётся как есть. Возвращает путь файла.
+pub fn save(old: &Config, new: &Config) -> Result<PathBuf, String> {
+    new.validate()?;
+    let table = |c: &Config| toml::Table::try_from(c).map_err(|e| e.to_string());
+    let (old_t, new_t) = (table(old)?, table(new)?);
+    edit(old.path.as_deref(), |doc| {
+        for (sec, keys) in new_t.iter().filter_map(|(s, k)| Some((s, k.as_table()?))) {
+            for (key, v) in keys {
+                if old_t.get(sec).and_then(|s| s.get(key)) != Some(v)
+                    && let Some(v) = edit_value(v)
+                {
+                    set(doc, sec, key, v);
+                }
+            }
+        }
+    })
+}
+
+/// Значение toml → toml_edit. f32 пишется кратчайшей записью (0.8, а не 0.800000011920929).
+fn edit_value(v: &toml::Value) -> Option<toml_edit::Value> {
+    Some(match v {
+        toml::Value::Float(f) => (*f as f32).to_string().parse::<f64>().ok()?.into(),
+        toml::Value::Integer(i) => (*i).into(),
+        toml::Value::Boolean(b) => (*b).into(),
+        toml::Value::String(s) => s.as_str().into(),
+        _ => return None,
+    })
+}
+
+/// Заменить значение, сохранив комментарий в конце строки; нет секции или ключа — добавить.
+fn set(doc: &mut toml_edit::DocumentMut, sec: &str, key: &str, mut v: toml_edit::Value) {
+    if let Some(old) = doc.get(sec).and_then(|s| s.get(key)).and_then(|i| i.as_value()) {
+        *v.decor_mut() = old.decor().clone();
     }
-    doc["weather"]["location"] = toml_edit::Item::Value(v);
-    std::fs::write(path, doc.to_string()).map_err(|e| err(&e))
+    if !doc.contains_key(sec) {
+        doc[sec] = toml_edit::table(); // секцией [sec], а не встроенной таблицей
+    }
+    doc[sec][key] = toml_edit::Item::Value(v);
+}
+
+/// Изменить файл настроек, сохранив комментарии и порядок (toml_edit). Файл недоступен
+/// для записи (например, /etc для пользователя) или его нет — пишется пользовательский
+/// ~/.config/matrixclock/config.toml: он главнее /etc и создаётся копией исходного файла
+/// (или примера). Возвращает путь, куда записано.
+fn edit(from: Option<&Path>, f: impl FnOnce(&mut toml_edit::DocumentMut)) -> Result<PathBuf, String> {
+    use std::os::unix::fs::DirBuilderExt;
+    let path = match from {
+        Some(p) if std::fs::OpenOptions::new().append(true).open(p).is_ok() => p.to_path_buf(),
+        _ => {
+            let user = user_path().ok_or("не задан HOME")?;
+            if unsafe { libc::geteuid() } == 0 || Some(user.as_path()) == from || user.exists() {
+                let p = from.unwrap_or(&user);
+                return Err(format!("{}: файл недоступен для записи", p.display()));
+            }
+            let text = match from {
+                Some(p) => std::fs::read_to_string(p).map_err(|e| format!("{}: {e}", p.display()))?,
+                None => EXAMPLE.to_string(),
+            };
+            if let Some(dir) = user.parent() {
+                std::fs::DirBuilder::new().recursive(true).mode(0o700).create(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+            }
+            std::fs::write(&user, text).map_err(|e| format!("{}: {e}", user.display()))?;
+            user
+        }
+    };
+    let err = |e: &dyn std::fmt::Display| format!("{}: {e}", path.display());
+    let text = std::fs::read_to_string(&path).map_err(|e| err(&e))?;
+    let mut doc: toml_edit::DocumentMut = text.parse().map_err(|e| err(&e))?;
+    f(&mut doc);
+    std::fs::write(&path, doc.to_string()).map_err(|e| err(&e))?;
+    Ok(path)
 }
 
 /// $XDG_CONFIG_HOME/matrixclock/config.toml, по умолчанию $HOME/.config/…
@@ -454,6 +520,38 @@ mod tests {
         save_location(&p, "Москва").unwrap();
         let c: Config = toml::from_str(&std::fs::read_to_string(&p).unwrap()).unwrap();
         assert_eq!((c.weather.location.as_str(), c.clock.hours), ("Москва", 12));
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn save_writes_only_changes() {
+        let dir = std::env::temp_dir().join(format!("matrixclock-test-save-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let p = dir.join("config.toml");
+        std::fs::write(&p, EXAMPLE).unwrap();
+        let old = Config::load(Some(p.clone())).unwrap();
+        // без изменений файл не меняется
+        save(&old, &old).unwrap();
+        assert_eq!(std::fs::read_to_string(&p).unwrap(), EXAMPLE);
+        let mut new = old.clone();
+        new.clock.size = 0.63;
+        new.digits.flow = Flow::Splash;
+        new.colors.color = "#ff8800".into();
+        save(&old, &new).unwrap();
+        let text = std::fs::read_to_string(&p).unwrap();
+        assert_eq!(text.lines().count(), EXAMPLE.lines().count());
+        assert!(text.contains("size = 0.63         # 0.1–1.0"), "комментарий и кратчайшая запись числа");
+        assert_eq!(Config::load(Some(p.clone())).unwrap(), new);
+        // частичный файл дополняется только изменёнными ключами
+        std::fs::write(&p, "[clock]\nhours = 12\n").unwrap();
+        let old = Config::load(Some(p.clone())).unwrap();
+        let mut new = old.clone();
+        new.rain.speed = 20.0;
+        save(&old, &new).unwrap();
+        assert_eq!(std::fs::read_to_string(&p).unwrap(), "[clock]\nhours = 12\n\n[rain]\nspeed = 20.0\n");
+        // недопустимое значение не записывается
+        new.rain.speed = 0.0;
+        assert!(save(&old, &new).is_err());
         std::fs::remove_dir_all(&dir).unwrap();
     }
 

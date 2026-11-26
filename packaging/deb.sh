@@ -1,7 +1,7 @@
 #!/bin/bash
 # Сборка .deb из архива исходников: deb.sh <архив.tar.gz> <каталог-результата>
 # Вызывается из build.sh только в контейнере debian:trixie-slim. Нужен rustc/cargo
-# ≥ 1.88: в Debian 13 штатный 1.85, поэтому берутся из официального trixie-backports
+# ≥ 1.95: в Debian 13 штатный 1.85, поэтому берутся из официального trixie-backports
 # (только для сборки, готовому пакету Rust не нужен).
 # В контейнере (INSTALL_BUILD_DEPS=1) всё это делается само.
 set -euo pipefail

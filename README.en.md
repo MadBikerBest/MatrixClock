@@ -34,14 +34,16 @@ Big glowing glass digits filled with falling katakana rain. Above the clock: loc
 - **Weather and date.** Location, temperature and weather above the clock (Open-Meteo, no API key), the date below it. The location is detected by IP on first run and written to the config.
 - **Screen lock via PAM.** Limited attempts with lockout, colour shift towards red on wrong passwords, password typed in any keyboard layout (XIM).
 - **Background modes.**
-  - In an X11 session: starts after N idle minutes.
+  - In an X11 session: starts after N idle minutes; a tray icon to start it now, pause it, open the settings.
   - On text consoles: a systemd service locks a console after N idle minutes on a separate VT, with VT switching disabled.
 - **Several monitors.** Graphics mode draws the clock on every monitor (XRandR), or on a chosen one.
-- **Small footprint.** A single ~3 MB binary, the fonts are built in.
+- **Settings window.** All parameters on tabs, preview before saving; comments in the config file are kept.
+- **Single file.** One ~10 MB binary, the fonts are built in.
 
 ## Requirements
 
 - Linux x86_64.
+- **Tray icon:** a panel with StatusNotifierItem support — XFCE, KDE Plasma, LXQt, waybar; GNOME with the AppIndicator extension. Trays that only speak the old XEmbed protocol (stalonetray, i3bar) will not show it; the daemon works without it.
 - **Graphics mode:** an X11 session with OpenGL 3.3 and the MIT-SCREEN-SAVER extension (standard in Xorg). Wayland sessions are not supported by the background X11 mode.
 - **Text mode:** any terminal with UTF-8. For the bare console, a font with Cyrillic glyphs is needed if the weather/date are in Russian and printed as plain text (small screen) (e.g. `cyr-sun16`, see [`console.font`](#console)).
 - **Screen lock:** PAM and the service file `/etc/pam.d/matrixclock` (installed by the packages and by `--install-system`).
@@ -53,9 +55,9 @@ Ready packages are attached to the [GitHub release](../../releases).
 
 | Distribution | Command |
 |---|---|
-| Arch Linux | `sudo pacman -U matrixclock-0.1.0-1-x86_64.pkg.tar.zst` |
-| Debian 13 / Ubuntu 24.04+ | `sudo apt install ./matrixclock_0.1.0_amd64.deb` |
-| Fedora 45 | `sudo dnf install ./matrixclock-0.1.0-1.fc45.x86_64.rpm` |
+| Arch Linux | `sudo pacman -U matrixclock-0.1.1-1-x86_64.pkg.tar.zst` |
+| Debian 13 / Ubuntu 24.04+ | `sudo apt install ./matrixclock_0.1.1_amd64.deb` |
+| Fedora 45 | `sudo dnf install ./matrixclock-0.1.1-1.fc45.x86_64.rpm` |
 
 Each package installs:
 
@@ -70,7 +72,7 @@ The packages do not start anything by themselves. Enable the background modes yo
 
 ## Building from source
 
-You need Rust ≥ 1.88 and the development files of PAM, X11, XRandR, XScreenSaver and OpenGL:
+You need Rust ≥ 1.95 and the development files of PAM, X11, XRandR, XScreenSaver and OpenGL:
 
 ```sh
 # Arch Linux
@@ -122,7 +124,9 @@ matrixclock --no-lock     # screensaver only: any key or mouse move exits
 | `--no-lock` | do not ask for a password, exit on any key |
 | `--print-config` | print the annotated example config |
 | `--idle-seconds` | print the idle timeout from the config in seconds (for tmux) |
+| `--settings` | settings window (X11) |
 | `--daemon` | background mode in an X11 session (see below) |
+| `--no-tray` | X11 background mode without the tray icon |
 | `--console-daemon` | background service for text consoles (run by systemd as root) |
 | `--install` / `--uninstall` | add/remove X11 autostart for the current user |
 | `--install-system` / `--uninstall-system` | install/remove the console service (root) |
@@ -143,6 +147,8 @@ matrixclock --uninstall    # remove autostart
 - **Arguments.** Options given to `--install` (`--config`, `--no-lock`, `--monitor`) are stored in the autostart entry and passed on to the screensaver.
 - **Window managers without XDG autostart** (i3, dwm, plain `startx`) do not read `~/.config/autostart`. Add `matrixclock --daemon &` to `~/.xprofile` or `~/.xinitrc`.
 - **One daemon per display.** A second copy refuses to start.
+- **Tray icon.** A click opens the settings window. Menu: "Start screensaver", "Pause" (30 minutes, 1 hour, 2 hours, until resumed), "Settings…", "Quit". The icon turns grey while paused. If the tray starts after the daemon, the icon appears once the tray is ready. No icon: `--no-tray` (goes into autostart together with `--install`).
+- **Settings changes** are picked up by the daemon itself (it checks the file every second); no restart needed.
 
 ### Text consoles (systemd service)
 
@@ -233,6 +239,8 @@ Weather data by [Open-Meteo.com](https://open-meteo.com/) (CC BY 4.0), geocoding
 **Validation.** Any key may be omitted — the default is used. A misspelt key or an out-of-range value is an error at start-up, not something silently ignored.
 
 The full annotated example (comments in Russian): `matrixclock --print-config` or [`config.example.toml`](config.example.toml).
+
+**Settings window** — `matrixclock --settings` or a click on the tray icon. All parameters on tabs; "Preview" starts the screensaver with the not yet saved settings (no password, any key or mouse exits). Saving writes only the changed parameters; comments and order stay. If the file is not writable (e.g. `/etc/matrixclock/config.toml`), a copy with the changes is saved to `~/.config/matrixclock/config.toml`, which takes precedence over `/etc`. The location detected by IP is written the same way.
 
 ### `[general]`
 
@@ -361,7 +369,9 @@ X11 only.
 ```
 src/
   main.rs     command line, graphics and text main loops
-  config.rs   config: loading, validation, first-run creation, writing the location
+  config.rs   config: loading, validation, first-run creation, writing changes
+  settings.rs settings window (egui)
+  tray.rs     tray icon (StatusNotifierItem) and its menu
   info.rs     weather (ipwho.is, Open-Meteo) and date
   scene.rs    rain and digits in character cells (shared by both renderers)
   shape.rs    digits as analytic strokes (scalable signed distance)

@@ -1,3 +1,9 @@
+matrixclock (0.1.1) unstable; urgency=medium
+
+  * Окно настроек (--settings) и значок в трее.
+
+ -- Суслов П. В. <9114339+MadBikerBest@users.noreply.github.com>  Thu, 26 Nov 2026 12:35:13 +0000
+
 matrixclock (0.1.0) unstable; urgency=medium
 
   * Первый пакет.
