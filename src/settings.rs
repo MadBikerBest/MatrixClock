@@ -222,6 +222,7 @@ impl App {
                 text(ui, t("Шрифт дождя (.ttf/.otf)", "Rain font (.ttf/.otf)"), t("Путь к файлу; пусто — встроенный", "File path; empty — built-in"), &mut c.graphics.font);
                 num(ui, t("Высота символа, пикселей", "Glyph height, pixels"), "", &mut c.graphics.glyph_size, 8..=96);
                 check(ui, t("Зеркальные символы", "Mirrored glyphs"), "", &mut c.graphics.mirror_glyphs);
+                check(ui, t("Иконки непрочитанных", "Unread message icons"), t("Значки мессенджеров видны и на экране блокировки", "Messenger icons are also visible on the lock screen"), &mut c.graphics.unread_icons);
                 num(ui, t("Слои дождя по глубине", "Rain depth layers"), "", &mut c.graphics.layers, 1..=4);
                 num(ui, t("Скругление граней", "Bevel"), "", &mut c.graphics.bevel, 0.1..=1.0);
                 num(ui, t("Блики", "Specular"), "", &mut c.graphics.specular, 0.0..=1.0);

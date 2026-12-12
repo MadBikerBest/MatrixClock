@@ -180,6 +180,13 @@ out vec4 o;
 void main() { o = vec4(1.0e4, texture(uTex, vUV).r - uBold, 0.0, 1.0); }
 "#;
 
+const ICON_FS: &str = r#"#version 330 core
+uniform sampler2D uTex;
+in vec2 vUV;
+out vec4 o;
+void main() { o = texture(uTex, vUV); }
+"#;
+
 const DOWN_FS: &str = r#"#version 330 core
 uniform sampler2D uSrc;
 uniform vec2 uTexel;
@@ -396,6 +403,8 @@ pub struct Gfx {
     p_down: glow::Program,
     p_up: glow::Program,
     p_comp: glow::Program,
+    p_icon: Option<glow::Program>,
+    unread: Vec<(glow::Texture, i32, i32)>,
     sdf: Target,
     scene: Target,
     mips: Vec<Target>,
@@ -512,6 +521,7 @@ impl Gfx {
             let p_up = program(&gl, FULLSCREEN_VS, UP_FS)?;
             let p_comp = program(&gl, FULLSCREEN_VS, COMPOSITE_FS)?;
             let p_text = program(&gl, TEXT_VS, TEXT_FS)?;
+            let p_icon = c.graphics.unread_icons.then(|| program(&gl, TEXT_VS, ICON_FS)).transpose()?;
 
             let atlas = gl.create_texture()?;
             gl.bind_texture(glow::TEXTURE_2D, Some(atlas));
@@ -570,6 +580,8 @@ impl Gfx {
                 p_down,
                 p_up,
                 p_comp,
+                p_icon,
+                unread: Vec::new(),
                 sdf,
                 scene,
                 mips,
@@ -848,6 +860,57 @@ impl Gfx {
         }
     }
 
+    pub fn set_unread_icons(&mut self, icons: Vec<crate::unread::Icon>) {
+        unsafe {
+            let gl = &self.gl;
+            for (tex, _, _) in self.unread.drain(..) {
+                gl.delete_texture(tex);
+            }
+            for icon in icons {
+                let Ok(tex) = gl.create_texture() else { continue };
+                gl.bind_texture(glow::TEXTURE_2D, Some(tex));
+                gl.tex_image_2d(glow::TEXTURE_2D, 0, glow::RGBA8 as i32, icon.w, icon.h, 0,
+                    glow::RGBA, glow::UNSIGNED_BYTE, glow::PixelUnpackData::Slice(Some(&icon.rgba)));
+                for (p, v) in [
+                    (glow::TEXTURE_MIN_FILTER, glow::LINEAR),
+                    (glow::TEXTURE_MAG_FILTER, glow::LINEAR),
+                    (glow::TEXTURE_WRAP_S, glow::CLAMP_TO_EDGE),
+                    (glow::TEXTURE_WRAP_T, glow::CLAMP_TO_EDGE),
+                ] {
+                    gl.tex_parameter_i32(glow::TEXTURE_2D, p, v as i32);
+                }
+                self.unread.push((tex, icon.w, icon.h));
+            }
+        }
+    }
+
+    /// Накладываем в родных цветах после композита — без bloom и перекраски сцены.
+    unsafe fn draw_unread_icons(&self) {
+        let Some(p) = self.p_icon.filter(|_| !self.unread.is_empty()) else { return };
+        unsafe {
+            let gl = &self.gl;
+            gl.use_program(Some(p));
+            gl.enable(glow::BLEND);
+            gl.blend_func(glow::SRC_ALPHA, glow::ONE_MINUS_SRC_ALPHA);
+            gl.uniform_1_i32(self.u(p, "uTex").as_ref(), 0);
+            gl.uniform_2_f32(self.u(p, "uRes").as_ref(), self.w as f32, self.h as f32);
+            for m in &self.mons {
+                let size = ((m.h / 30).clamp(28, 56) as f32).min(m.w as f32 / 4.0).min(m.h as f32 / 4.0);
+                let gap = size / 3.0;
+                for (i, &(tex, w, h)) in self.unread.iter().enumerate() {
+                    let scale = size / w.max(h) as f32;
+                    let (w, h) = (w as f32 * scale, h as f32 * scale);
+                    let x = (m.x + m.w) as f32 - (i + 1) as f32 * (size + gap) + (size - w) / 2.0;
+                    let y = m.y as f32 + gap + (size - h) / 2.0;
+                    gl.uniform_4_f32(self.u(p, "uRect").as_ref(), x, y, w, h);
+                    gl.bind_texture(glow::TEXTURE_2D, Some(tex));
+                    gl.draw_arrays(glow::TRIANGLE_STRIP, 0, 4);
+                }
+            }
+            gl.disable(glow::BLEND);
+        }
+    }
+
     /// Кадр. text/colon — время; ui — содержимое поля пароля; info — (погода, дата);
     /// colors — [основной, головы, фон].
     pub fn frame(
@@ -1020,6 +1083,7 @@ impl Gfx {
             gl.uniform_2_f32(self.u(p, "uRes").as_ref(), self.w as f32, self.h as f32);
             gl.bind_vertex_array(Some(self.vao_empty));
             gl.draw_arrays(glow::TRIANGLES, 0, 3);
+            self.draw_unread_icons();
         }
         self.inst = inst;
     }

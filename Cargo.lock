@@ -1562,6 +1562,7 @@ dependencies = [
  "toml_edit",
  "ureq",
  "x11",
+ "zbus",
  "zeroize",
 ]
 

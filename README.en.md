@@ -329,6 +329,7 @@ X11 only.
 | `font` | `""` | | Rain glyph font (`.ttf`/`.otf` path). Empty — built-in font (Noto Sans JP subset). |
 | `glyph_size` | `26` | 8–96 | Rain glyph height, pixels. |
 | `mirror_glyphs` | `true` | | Mirrored glyphs, as in the film. |
+| `unread_icons` | `false` | | Show Telegram Desktop and Whatsie icons in the top-right corner of each screen when they have unread messages. Requires the messengers' own tray icons and a StatusNotifierWatcher in the desktop session. Icons (including any badges drawn by the messenger) are also visible while locked. |
 | `layers` | `3` | 1–4 | Rain depth layers (far ones are smaller, dimmer and slower). |
 | `bevel` | `0.6` | 0.1–1.0 | Rounding of the digit edges (0.1 — sharp, 1.0 — tube). |
 | `specular` | `0.8` | 0.0–1.0 | Highlights on the glass. |

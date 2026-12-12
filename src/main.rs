@@ -10,6 +10,7 @@ mod shape;
 mod term;
 mod tray;
 mod tty;
+mod unread;
 mod xwin;
 
 use config::{Config, Mode};
@@ -246,6 +247,7 @@ fn run_x(cfg: &Config, user: String, monitor: Option<usize>) -> Result<(), Strin
     let frame = Duration::from_secs_f32(1.0 / cfg.graphics.fps as f32);
     let lang = info::resolve(cfg.general.language);
     let weather = info::start(cfg.weather.location.clone(), cfg.path.clone(), lang);
+    let unread = cfg.graphics.unread_icons.then(unread::start);
     let start = Instant::now();
     let mut last = start;
     let mut inputs = Vec::new();
@@ -278,6 +280,9 @@ fn run_x(cfg: &Config, user: String, monitor: Option<usize>) -> Result<(), Strin
         let (text, colon) = clock_text(cfg);
         let w = weather.lock().ok().and_then(|w| w.clone());
         let info = (w.as_ref(), info::date_text(lang));
+        if let Some(icons) = unread.as_ref().and_then(|pending| pending.try_lock().ok()?.take()) {
+            gfx.set_unread_icons(icons);
+        }
         gfx.frame(dt, &text, colon, lock.view(34, &mask), (info.0, &info.1), term::tinted(pal, lock.tint()));
         xw.swap();
     }
