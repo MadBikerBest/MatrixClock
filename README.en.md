@@ -18,6 +18,7 @@ Big glowing glass digits filled with falling katakana rain. Above the clock: loc
 - [Background modes](#background-modes)
 - [Screen lock](#screen-lock)
 - [Weather and date](#weather-and-date)
+- [Unread message indicators](#unread-message-indicators)
 - [Configuration](#configuration)
 - [Troubleshooting](#troubleshooting)
 - [Project layout](#project-layout)
@@ -32,6 +33,7 @@ Big glowing glass digits filled with falling katakana rain. Above the clock: loc
 - **Two digit designs** (`digits.style`): round, or angular — straight strokes with chamfers; with angular digits the date and weather in graphics mode use an angular font (Russo One, built in).
 - **Rain that interacts with the digits:** passes through them, flows around them, splashes and drips off the bottom edges, or is occluded.
 - **Weather and date.** Location, temperature and weather above the clock (Open-Meteo, no API key), the date below it. The location is detected by IP on first run and written to the config.
+- **Unread messages.** Optional [Telegram Desktop and Whatsie icons](#unread-message-indicators) in the top-right corner of the graphical screensaver.
 - **Screen lock via PAM.** Limited attempts with lockout, colour shift towards red on wrong passwords, password typed in any keyboard layout (XIM).
 - **Background modes.**
   - In an X11 session: starts after N idle minutes; a tray icon to start it now, pause it, open the settings.
@@ -51,7 +53,7 @@ Big glowing glass digits filled with falling katakana rain. Above the clock: loc
 
 ## Installation
 
-Ready packages are attached to the [GitHub release](../../releases).
+Download the appropriate package from [release v0.1.1](https://github.com/MadBikerBest/MatrixClock/releases/tag/v0.1.1) and run the command in your download directory. This release adds a settings window, a tray menu, unread message indicators and 3D weather and date labels in text mode. The [v0.1.0 release](https://github.com/MadBikerBest/MatrixClock/releases/tag/v0.1.0) still has its own packages and notes.
 
 | Distribution | Command |
 |---|---|
@@ -66,19 +68,19 @@ Each package installs:
 | `/usr/bin/matrixclock` | the program |
 | `/etc/pam.d/matrixclock` | PAM service for the lock (password check via `pam_unix`) |
 | `/usr/share/fonts/…/MatrixClockGlyphs.otf` | glyph font for text mode in X terminals |
-| `/usr/share/doc/matrixclock/config.example.toml` | annotated example config |
+| `/usr/share/doc/matrixclock/config.example.toml` (may be compressed as `.gz` in the `.deb`) | annotated example config |
 
 The packages do not start anything by themselves. Enable the background modes you need — see [Background modes](#background-modes).
 
 ## Building from source
 
-You need Rust ≥ 1.95 and the development files of PAM, X11, XRandR, XScreenSaver and OpenGL:
+You need Rust ≥ 1.95 and the development files of PAM, X11, XRandR, XScreenSaver and OpenGL. Check `rustc --version`; if your distribution ships an older version, install Rust with [rustup](https://rust-lang.org/tools/install/).
 
 ```sh
 # Arch Linux
 sudo pacman -S --needed rust pam libx11 libxrandr libxss libglvnd pkgconf
-# Debian / Ubuntu (Debian 13 needs rustc/cargo from trixie-backports)
-sudo apt install cargo rustc pkgconf libpam0g-dev libx11-dev libxrandr-dev libxss-dev libgl-dev
+# Debian / Ubuntu (Debian 13 has rustc and cargo in trixie-backports)
+sudo apt install build-essential pkgconf libpam0g-dev libx11-dev libxrandr-dev libxss-dev libgl-dev
 # Fedora
 sudo dnf install cargo rust gcc pkgconf-pkg-config pam-devel libX11-devel libXrandr-devel libXScrnSaver-devel libglvnd-devel
 ```
@@ -86,13 +88,13 @@ sudo dnf install cargo rust gcc pkgconf-pkg-config pam-devel libX11-devel libXra
 Build, test and install:
 
 ```sh
-cargo build --release
-cargo test --release
+cargo build --release --locked
+cargo test --locked
 sudo install -m755 target/release/matrixclock /usr/local/bin/
 sudo install -m644 pam/matrixclock /etc/pam.d/matrixclock
 ```
 
-Without a package, `sudo matrixclock --install-system` does the same: it copies the binary to `/usr/local/bin`, writes the PAM file and enables the console service.
+If you also want the console service, use `sudo ./target/release/matrixclock --install-system` instead of the two `install` commands. It copies the binary to `/usr/local/bin`, keeps an existing PAM file, and enables and starts the console service. After updating the binary, restart the X11 daemon if it is already running (for example, log out and back in if autostart is configured).
 
 ### Building packages
 
@@ -148,7 +150,7 @@ matrixclock --uninstall    # remove autostart
 - **Window managers without XDG autostart** (i3, dwm, plain `startx`) do not read `~/.config/autostart`. Add `matrixclock --daemon &` to `~/.xprofile` or `~/.xinitrc`.
 - **One daemon per display.** A second copy refuses to start.
 - **Tray icon.** A click opens the settings window. Menu: "Start screensaver", "Pause" (30 minutes, 1 hour, 2 hours, until resumed), "Settings…", "Quit". The icon turns grey while paused. If the tray starts after the daemon, the icon appears once the tray is ready. No icon: `--no-tray` (goes into autostart together with `--install`).
-- **Settings changes** are picked up by the daemon itself (it checks the file every second); no restart needed.
+- **Settings changes** are picked up by the daemon itself (it checks the file every second). They take effect the next time the screensaver starts; no daemon restart is needed.
 
 ### Text consoles (systemd service)
 
@@ -226,6 +228,14 @@ Set `location` yourself to skip IP detection.
 
 Weather data by [Open-Meteo.com](https://open-meteo.com/) (CC BY 4.0), geocoding based on [GeoNames](https://www.geonames.org/).
 
+## Unread message indicators
+
+In the MatrixClock tray menu, open **Settings… → Graphics**, select **Unread message icons** (below “Mirrored glyphs”), and click **Save**. Without the MatrixClock tray icon, open the same window with `matrixclock --settings`. In the config file, set `unread_icons = true` under `[graphics]`.
+
+- **Telegram Desktop** and **Whatsie** (a WhatsApp client) are supported. Icons appear and disappear as each app's unread count changes. They are shown only in the X11 graphical screensaver, in the top-right corner of each screen on which it is running.
+- The messenger's own tray icon must be enabled and the session must provide [StatusNotifierWatcher](https://specifications.freedesktop.org/status-notifier-item/latest/status-notifier-watcher.html). XFCE is not required. `--no-tray` hides only the MatrixClock tray icon and does not affect the indicators.
+- Indicators are off by default because the icon and any badge drawn by the app are visible even while locked. The feature does not use desktop pop-up notifications or display message text or sender names.
+
 ## Configuration
 
 **Where the file is.** The first file found is used:
@@ -240,7 +250,9 @@ Weather data by [Open-Meteo.com](https://open-meteo.com/) (CC BY 4.0), geocoding
 
 The full annotated example (comments in Russian): `matrixclock --print-config` or [`config.example.toml`](config.example.toml).
 
-**Settings window** — `matrixclock --settings` or a click on the tray icon. All parameters on tabs; "Preview" starts the screensaver with the not yet saved settings (no password, any key or mouse exits). Saving writes only the changed parameters; comments and order stay. If the file is not writable (e.g. `/etc/matrixclock/config.toml`), a copy with the changes is saved to `~/.config/matrixclock/config.toml`, which takes precedence over `/etc`. The location detected by IP is written the same way.
+**Settings window** — `matrixclock --settings` or a click on the tray icon. “Preview” starts the screensaver with unsaved settings (no password; any key or mouse movement exits). “Save” writes only the changed parameters, keeping comments and order.
+
+If the source file is not writable (for example, `/etc/matrixclock/config.toml`), MatrixClock saves a copy with the changes in the user's configuration directory, but does not overwrite an existing user file. The same rule applies when an IP-detected location is saved. When started without `--config`, the user file takes precedence over the system file.
 
 ### `[general]`
 
@@ -329,7 +341,7 @@ X11 only.
 | `font` | `""` | | Rain glyph font (`.ttf`/`.otf` path). Empty — built-in font (Noto Sans JP subset). |
 | `glyph_size` | `26` | 8–96 | Rain glyph height, pixels. |
 | `mirror_glyphs` | `true` | | Mirrored glyphs, as in the film. |
-| `unread_icons` | `false` | | Show Telegram Desktop and Whatsie icons in the top-right corner of each screen when they have unread messages. Requires the messengers' own tray icons and a StatusNotifierWatcher in the desktop session. Icons (including any badges drawn by the messenger) are also visible while locked. |
+| `unread_icons` | `false` | | Show [unread message indicators](#unread-message-indicators), including while locked. |
 | `layers` | `3` | 1–4 | Rain depth layers (far ones are smaller, dimmer and slower). |
 | `bevel` | `0.6` | 0.1–1.0 | Rounding of the digit edges (0.1 — sharp, 1.0 — tube). |
 | `specular` | `0.8` | 0.0–1.0 | Highlights on the glass. |
@@ -361,6 +373,7 @@ X11 only.
 | `X-сервер без расширения MIT-SCREEN-SAVER` | The X server has no idle-time extension; enable it in the server configuration. |
 | `lock_all_vt: не удалось запретить переключение VT` | Needs root or `sudo setcap cap_sys_tty_config+ep "$(command -v matrixclock)"`. |
 | `TOML parse error … unknown field` | A misspelt key, or the config was written by a newer version than the running binary. |
+| Messenger indicators are missing | Enable “Unread message icons” and the messenger's tray icon. The session needs StatusNotifierWatcher and a supported client; text mode has no indicators. |
 | Squares instead of katakana in a terminal | The terminal font has no katakana: install `noto-fonts-cjk`, or set `rain.charset = "ascii"`. |
 | Squares instead of Cyrillic on the bare console | Set a Cyrillic console font: `console.font = "cyr-sun16"`. |
 | No weather line | No internet, or the location was not found (a message is printed once). The date is shown anyway. |
@@ -373,6 +386,7 @@ src/
   config.rs   config: loading, validation, first-run creation, writing changes
   settings.rs settings window (egui)
   tray.rs     tray icon (StatusNotifierItem) and its menu
+  unread.rs   unread message indicators in the graphical screensaver
   info.rs     weather (ipwho.is, Open-Meteo) and date
   scene.rs    rain and digits in character cells (shared by both renderers)
   shape.rs    digits as analytic strokes (scalable signed distance)

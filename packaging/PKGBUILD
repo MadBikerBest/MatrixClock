@@ -10,6 +10,7 @@ pkgver=0.1.1
 pkgrel=1
 pkgdesc="Matrix-style 3D clock screensaver and session locker (X11 and Linux console)"
 arch=('x86_64')
+url='https://github.com/MadBikerBest/MatrixClock'
 license=('MIT' 'OFL-1.1')  # MIT — программа, OFL — встроенные шрифты (Noto Sans JP, Russo One)
 depends=(
   'glibc'

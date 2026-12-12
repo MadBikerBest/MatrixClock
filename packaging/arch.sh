@@ -20,7 +20,8 @@ work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 cp "$tarball" "$pkgbuild" "$work/"
 chown -R builder: "$work"
-runuser -u builder -- env -C "$work" PKGDEST="$work" makepkg -f
+runuser -u builder -- env -C "$work" PKGDEST="$work" \
+    PACKAGER='MadBiker <9114339+MadBikerBest@users.noreply.github.com>' makepkg -f
 cp "$work"/matrixclock-*.pkg.tar.zst "$out/"
 if [ -n "${HOST_UID:-}" ]; then
     chown "$HOST_UID:$HOST_GID" "$out"/matrixclock-*.pkg.tar.zst

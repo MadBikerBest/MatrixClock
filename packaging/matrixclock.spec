@@ -10,6 +10,7 @@ Name:           matrixclock
 Version:        0.1.1
 Release:        1%{?dist}
 Summary:        Matrix-style 3D clock screensaver and session locker
+URL:            https://github.com/MadBikerBest/MatrixClock
 # MIT — программа, OFL — встроенные шрифты (Noto Sans JP, Russo One)
 License:        MIT AND OFL-1.1
 Source0:        %{name}-%{version}.tar.gz
@@ -64,6 +65,9 @@ cargo test --frozen
 %changelog
 * Thu Nov 26 2026 Суслов П. В. <9114339+MadBikerBest@users.noreply.github.com> - 0.1.1-1
 - Окно настроек (--settings) и значок в трее.
+- Погода и дата из символов дождя в текстовом режиме.
+- Пользовательская копия для недоступного для записи конфига.
+- Индикаторы непрочитанных Telegram Desktop и Whatsie в режиме X11.
 
 * Sun Nov 22 2026 Суслов П. В. <9114339+MadBikerBest@users.noreply.github.com> - 0.1.0-1
 - Первый пакет.
