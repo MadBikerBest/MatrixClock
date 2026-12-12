@@ -20,7 +20,8 @@ work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 cp "$tarball" "$pkgbuild" "$work/"
 chown -R builder: "$work"
-runuser -u builder -- env -C "$work" PKGDEST="$work" \
+# Rust встраивает пути к исходникам зависимостей: не берём их из домашнего каталога builder.
+runuser -u builder -- env -C "$work" PKGDEST="$work" CARGO_HOME="$work/.cargo" \
     PACKAGER='MadBiker <9114339+MadBikerBest@users.noreply.github.com>' makepkg -f
 cp "$work"/matrixclock-*.pkg.tar.zst "$out/"
 if [ -n "${HOST_UID:-}" ]; then
